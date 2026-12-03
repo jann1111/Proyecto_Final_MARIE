@@ -1,0 +1,381 @@
+ORG 000
+
+/ SNAKE - MARIE.js
+/ Controles:
+/ 1 = Arriba
+/ 2 = Derecha
+/ 3 = Abajo
+/ 4 = Izquierda
+
+/ ---------- Inicializacion ----------
+
+Load Cero
+Store Puntaje
+Store Estado
+Load Tres
+Store Longitud
+Load Dos
+Store Direccion
+Load Siete
+Store CabezaX
+Store CabezaY
+Load PosCabeza
+Store Cabeza
+Load BaseCola
+Store PtrCola
+Store PtrCabeza
+Load BasePantalla
+Store Pixel
+
+/ Limpiar display
+
+Limpiar, Load Negro
+StoreI Pixel
+Load Pixel
+Add Uno
+Store Pixel
+Subt FinPantalla
+Skipcond 400
+Jump Limpiar
+
+/ Dibujar serpiente inicial
+
+Load PosCola
+Store Pixel
+
+Inicial, Load Pixel
+StoreI PtrCabeza
+Load Verde
+StoreI Pixel
+Load Pixel
+Subt Cabeza
+Skipcond 400
+Jump OtroInicial
+Jump InicioComida
+
+OtroInicial, Load PtrCabeza
+Add Uno
+Store PtrCabeza
+Load Pixel
+Add Uno
+Store Pixel
+Jump Inicial
+
+/ Dibujar alimento inicial
+
+InicioComida, Load PosComida
+Store Comida
+Load Rojo
+StoreI Comida
+Load Puntaje
+Output
+
+/ ---------- Validar entrada ----------
+
+Turno, Input
+Store Entrada
+Load Entrada
+Skipcond 800
+Jump Invalida
+Load Entrada
+Subt Cuatro
+Skipcond 800
+Jump Giro
+Jump Invalida
+
+Invalida, Load ErrorEntrada
+Output
+Jump Turno
+
+/ ---------- Evitar giros de 180 grados ----------
+
+Giro, Load Longitud
+Subt Uno
+Skipcond 800
+Jump Preparar
+Load Entrada
+Subt Direccion
+Subt Dos
+Skipcond 400
+Jump GiroNegativo
+Jump Reversa
+
+GiroNegativo, Load Entrada
+Subt Direccion
+Add Dos
+Skipcond 400
+Jump Preparar
+
+Reversa, Load ErrorGiro
+Output
+Jump Turno
+
+/ ---------- Preparar movimiento ----------
+
+Preparar, Load CabezaX
+Store NuevaX
+Load CabezaY
+Store NuevaY
+Load Cabeza
+Store NuevaPos
+Load Entrada
+Subt Uno
+Skipcond 400
+Jump EsDerecha
+Jump Arriba
+
+EsDerecha, Load Entrada
+Subt Dos
+Skipcond 400
+Jump EsAbajo
+Jump Derecha
+
+EsAbajo, Load Entrada
+Subt Tres
+Skipcond 400
+Jump Izquierda
+Jump Abajo
+
+/ ---------- Movimiento hacia arriba ----------
+
+Arriba, Load NuevaY
+Subt Uno
+Skipcond 000
+Jump ArribaOK
+Jump Pared
+
+ArribaOK, Store NuevaY
+Load NuevaPos
+Subt Dieciseis
+Store NuevaPos
+Jump Colision
+
+/ ---------- Movimiento hacia derecha ----------
+
+Derecha, Load NuevaX
+Add Uno
+Store NuevaX
+Subt Dieciseis
+Skipcond 400
+Jump DerechaOK
+Jump Pared
+
+DerechaOK, Load NuevaPos
+Add Uno
+Store NuevaPos
+Jump Colision
+
+/ ---------- Movimiento hacia abajo ----------
+
+Abajo, Load NuevaY
+Add Uno
+Store NuevaY
+Subt Dieciseis
+Skipcond 400
+Jump AbajoOK
+Jump Pared
+
+AbajoOK, Load NuevaPos
+Add Dieciseis
+Store NuevaPos
+Jump Colision
+
+/ ---------- Movimiento hacia izquierda ----------
+
+Izquierda, Load NuevaX
+Subt Uno
+Skipcond 000
+Jump IzquierdaOK
+Jump Pared
+
+IzquierdaOK, Store NuevaX
+Load NuevaPos
+Subt Uno
+Store NuevaPos
+
+/ ---------- Detectar alimento ----------
+
+Colision, Load Cero
+Store Come
+Load NuevaPos
+Subt Comida
+Skipcond 400
+Jump Ocupada
+Load Uno
+Store Come
+
+/ ---------- Detectar colision con el cuerpo ----------
+
+Ocupada, LoadI NuevaPos
+Subt Verde
+Skipcond 400
+Jump Mover
+
+/ Permitir entrar en la celda liberada por la cola
+
+Load Come
+Skipcond 400
+Jump Cuerpo
+LoadI PtrCola
+Subt NuevaPos
+Skipcond 400
+Jump Cuerpo
+
+/ ---------- Eliminar cola ----------
+
+Mover, Load Come
+Skipcond 400
+Jump Agregar
+LoadI PtrCola
+Store Pixel
+Load Negro
+StoreI Pixel
+Load PtrCola
+JnS AvanzarPtr
+Store PtrCola
+
+/ ---------- Agregar nueva cabeza ----------
+
+Agregar, Load PtrCabeza
+JnS AvanzarPtr
+Store PtrCabeza
+Load NuevaPos
+StoreI PtrCabeza
+Store Cabeza
+Load Verde
+StoreI Cabeza
+Load NuevaX
+Store CabezaX
+Load NuevaY
+Store CabezaY
+Load Entrada
+Store Direccion
+Load Come
+Skipcond 400
+Jump Crecer
+Jump Turno
+
+/ ---------- Crecimiento y puntaje ----------
+
+Crecer, Load Longitud
+Add Uno
+Store Longitud
+Load Puntaje
+Add Uno
+Store Puntaje
+Output
+Load Longitud
+Subt Capacidad
+Skipcond 400
+Jump BuscarComida
+Jump Completo
+
+/ ---------- Generar nuevo alimento ----------
+
+BuscarComida, Load Comida
+Add PasoComida
+Store Comida
+Subt FinPantalla
+Skipcond 000
+Jump AjustarComida
+Jump Libre
+
+AjustarComida, Load Comida
+Subt Capacidad
+Store Comida
+
+Libre, LoadI Comida
+Skipcond 400
+Jump BuscarComida
+Load Rojo
+StoreI Comida
+Jump Turno
+
+/ ---------- Fin del juego ----------
+
+Pared, Load ErrorPared
+Jump Terminar
+
+Cuerpo, Load ErrorCuerpo
+Jump Terminar
+
+Completo, Load Victoria
+
+Terminar, Store Estado
+Output
+Load Puntaje
+Output
+Halt
+
+/ ---------- Subrutina del puntero circular ----------
+
+AvanzarPtr, HEX 0000
+Add Uno
+Store AuxPtr
+Subt FinCola
+Skipcond 400
+Jump RetPtr
+Load BaseCola
+Store AuxPtr
+
+RetPtr, Load AuxPtr
+JumpI AvanzarPtr
+
+/ ---------- Constantes ----------
+
+Cero, DEC 0
+Uno, DEC 1
+Dos, DEC 2
+Tres, DEC 3
+Cuatro, DEC 4
+Siete, DEC 7
+Dieciseis, DEC 16
+PasoComida, DEC 17
+Capacidad, DEC 256
+
+/ Colores
+
+Negro, HEX 0000
+Verde, HEX 03E0
+Rojo, HEX 7C00
+
+/ Direcciones de memoria
+
+BasePantalla, HEX 0F00
+FinPantalla, HEX 1000
+BaseCola, HEX 0300
+FinCola, HEX 0400
+
+/ Posiciones iniciales
+
+PosCola, HEX 0F75
+PosCabeza, HEX 0F77
+PosComida, HEX 0F78
+
+/ Codigos de error
+
+ErrorEntrada, DEC -1
+ErrorGiro, DEC -2
+ErrorPared, DEC -3
+ErrorCuerpo, DEC -4
+Victoria, DEC -5
+
+/ ---------- Variables ----------
+
+PtrCola, HEX 0000
+PtrCabeza, HEX 0000
+Cabeza, HEX 0000
+CabezaX, DEC 0
+CabezaY, DEC 0
+Comida, HEX 0000
+Longitud, DEC 0
+Direccion, DEC 0
+Puntaje, DEC 0
+Estado, DEC 0
+Entrada, DEC 0
+NuevaX, DEC 0
+NuevaY, DEC 0
+NuevaPos, HEX 0000
+Come, DEC 0
+Pixel, HEX 0000
+AuxPtr, HEX 0000

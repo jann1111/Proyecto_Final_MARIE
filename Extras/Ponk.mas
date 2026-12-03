@@ -1,0 +1,454 @@
+ORG 000
+
+/ PONG - MARIE.js Extended Hardware Mode
+/ Jugador 1: W y S
+/ Jugador 2: Flechas arriba y abajo
+
+/ ===== INICIALIZACION =====
+
+Load Cero
+Store Puntos1
+Store Puntos2
+Load Seis
+Store Pala1
+Store Pala2
+Load Pantalla
+Store Pixel
+
+/ FOR: limpiar los 256 pixeles
+
+Limpiar, Load Negro
+StoreI Pixel
+Load Pixel
+Add Uno
+Store Pixel
+Subt FinPantalla
+Skipcond 400
+Jump Limpiar
+
+JnS ConfigPala1
+JnS PintarPala
+JnS ConfigPala2
+JnS PintarPala
+Load Uno
+Store DX
+JnS Sacar
+JnS Marcador
+
+/ Configurar temporizador
+
+Load Periodo
+Store 0EF7
+Load Cero
+Store 0EFE
+Store TickAnterior
+
+/ ===== WHILE: BUCLE PRINCIPAL =====
+
+Bucle, Load 0EFE
+Store TickActual
+Subt TickAnterior
+Skipcond 400
+Jump Actualizar
+Jump Bucle
+
+Actualizar, Load TickActual
+Store TickAnterior
+
+JnS ConfigPala1
+JnS MoverPala
+Load FilaTrabajo
+Store Pala1
+
+JnS ConfigPala2
+JnS MoverPala
+Load FilaTrabajo
+Store Pala2
+
+JnS MoverPelota
+Jump Bucle
+
+/ ===== CONFIGURAR JUGADOR 1 =====
+
+ConfigPala1, HEX 0
+Load Pala1
+Store FilaTrabajo
+Load Cero
+Store Columna
+Load Verde
+Store ColorPala
+Load HidW
+Store TeclaSube
+Load HidS
+Store TeclaBaja
+JumpI ConfigPala1
+
+/ ===== CONFIGURAR JUGADOR 2 =====
+
+ConfigPala2, HEX 0
+Load Pala2
+Store FilaTrabajo
+Load Quince
+Store Columna
+Load Azul
+Store ColorPala
+Load HidArriba
+Store TeclaSube
+Load HidAbajo
+Store TeclaBaja
+JumpI ConfigPala2
+
+/ ===== CONSULTAR ESTADO DEL TECLADO =====
+
+/ 0 y 2 = tecla suelta
+/ 1 y 3 = tecla mantenida
+
+LeerTecla, HEX 0
+Store 0EFA
+Load 0EFB
+Subt Uno
+Skipcond 400
+Jump ProbarTres
+Jump Mantenida
+
+ProbarTres, Subt Dos
+Skipcond 400
+Jump Suelta
+
+Mantenida, Load Uno
+JumpI LeerTecla
+
+Suelta, Load Cero
+JumpI LeerTecla
+
+/ ===== MOVER PALETA =====
+
+/ Si ambas teclas estan presionadas
+/ los movimientos se cancelan
+
+MoverPala, HEX 0
+Load TeclaSube
+JnS LeerTecla
+Store Sube
+
+Load TeclaBaja
+JnS LeerTecla
+Subt Sube
+
+Skipcond 400
+Jump HayMovimiento
+JumpI MoverPala
+
+HayMovimiento, Store Delta
+Load FilaTrabajo
+Add Delta
+Store NuevaFila
+
+/ Comprobar limite superior
+
+Skipcond 000
+Jump ProbarLimite
+JumpI MoverPala
+
+/ Comprobar limite inferior
+
+ProbarLimite, Load NuevaFila
+Subt Trece
+Skipcond 800
+Jump CambiarPala
+JumpI MoverPala
+
+/ Borrar posicion anterior
+
+CambiarPala, Load ColorPala
+Store ColorGuardado
+Load Negro
+Store ColorPala
+JnS PintarPala
+
+/ Dibujar nueva posicion
+
+Load NuevaFila
+Store FilaTrabajo
+Load ColorGuardado
+Store ColorPala
+JnS PintarPala
+JumpI MoverPala
+
+/ ===== FOR: DIBUJAR PALETA =====
+
+PintarPala, HEX 0
+Load FilaTrabajo
+JnS DireccionFila
+Add Columna
+Store Pixel
+
+Load Tres
+Store Restantes
+
+PintarLoop, Load ColorPala
+StoreI Pixel
+
+Load Pixel
+Add Dieciseis
+Store Pixel
+
+Load Restantes
+Subt Uno
+Store Restantes
+Skipcond 400
+Jump PintarLoop
+JumpI PintarPala
+
+/ ===== MOVIMIENTO DE LA PELOTA =====
+
+MoverPelota, HEX 0
+Load Negro
+StoreI PixelPelota
+
+/ Calcular nueva posicion vertical
+
+Load PelotaY
+Add DY
+Store NuevaY
+
+/ Colision superior
+
+Skipcond 000
+Jump ProbarFondo
+Jump ReboteVertical
+
+/ Colision inferior
+
+ProbarFondo, Load NuevaY
+Subt Quince
+Skipcond 800
+Jump AvanceX
+
+/ Invertir direccion vertical
+
+ReboteVertical, Load Cero
+Subt DY
+Store DY
+
+Load PelotaY
+Add DY
+Store NuevaY
+
+/ Calcular nueva posicion horizontal
+
+AvanceX, Load PelotaX
+Add DX
+Store NuevaX
+
+/ Comprobar paleta izquierda
+
+Skipcond 400
+Jump ProbarDerecha
+Load Pala1
+Jump ProbarPala
+
+/ Comprobar paleta derecha
+
+ProbarDerecha, Load NuevaX
+Subt Quince
+Skipcond 400
+Jump GuardarPelota
+Load Pala2
+
+/ ===== DETECTAR COLISION CON PALETA =====
+
+ProbarPala, Store FilaPala
+
+Load NuevaY
+Subt FilaPala
+Skipcond 000
+Jump ProbarAltura
+Jump Punto
+
+ProbarAltura, Subt Dos
+Skipcond 800
+Jump ReboteHorizontal
+Jump Punto
+
+/ Invertir direccion horizontal
+
+ReboteHorizontal, Load Cero
+Subt DX
+Store DX
+Load PelotaX
+Store NuevaX
+
+/ Actualizar posicion de pelota
+
+GuardarPelota, Load NuevaX
+Store PelotaX
+Load NuevaY
+Store PelotaY
+
+JnS PintarPelota
+JumpI MoverPelota
+
+/ ===== SISTEMA DE PUNTAJE =====
+
+Punto, Load DX
+Skipcond 000
+Jump Punto1
+Jump Punto2
+
+/ Punto para jugador 1
+
+Punto1, Load Puntos1
+Add Uno
+Store Puntos1
+JnS Marcador
+
+Load Puntos1
+Subt Meta
+Skipcond 400
+Jump NuevoSaque
+
+Load Gana1
+Output
+Halt
+
+/ Punto para jugador 2
+
+Punto2, Load Puntos2
+Add Uno
+Store Puntos2
+JnS Marcador
+
+Load Puntos2
+Subt Meta
+Skipcond 400
+Jump NuevoSaque
+
+Load Gana2
+Output
+Halt
+
+/ Reiniciar pelota
+
+NuevoSaque, JnS Sacar
+JumpI MoverPelota
+
+/ ===== SAQUE =====
+
+Sacar, HEX 0
+Load Siete
+Store PelotaX
+Store PelotaY
+
+Load Uno
+Store DY
+
+JnS PintarPelota
+JumpI Sacar
+
+/ ===== DIBUJAR PELOTA =====
+
+PintarPelota, HEX 0
+Load PelotaY
+JnS DireccionFila
+Add PelotaX
+Store PixelPelota
+
+Load Blanco
+StoreI PixelPelota
+JumpI PintarPelota
+
+/ ===== MOSTRAR MARCADOR =====
+
+Marcador, HEX 0
+Load Puntos1
+Output
+Load Puntos2
+Output
+JumpI Marcador
+
+/ ===== CALCULAR DIRECCION DE MEMORIA =====
+
+/ F00 + 16 * fila
+
+DireccionFila, HEX 0
+Store Aux
+Add Aux
+Store Aux
+Add Aux
+Store Aux
+Add Aux
+Store Aux
+Add Aux
+Add Pantalla
+JumpI DireccionFila
+
+/ ===== CONSTANTES =====
+
+Cero, DEC 0
+Uno, DEC 1
+Dos, DEC 2
+Tres, DEC 3
+Seis, DEC 6
+Siete, DEC 7
+Trece, DEC 13
+Quince, DEC 15
+Dieciseis, DEC 16
+
+/ Configuracion del juego
+
+Meta, DEC 5
+Periodo, DEC 150
+
+/ Codigos fisicos USB HID
+
+HidW, DEC 26
+HidS, DEC 22
+HidArriba, DEC 82
+HidAbajo, DEC 81
+
+/ Colores
+
+Negro, HEX 0000
+Verde, HEX 03E0
+Azul, HEX 001F
+Blanco, HEX 7FFF
+
+/ Direcciones del display
+
+Pantalla, HEX 0F00
+FinPantalla, HEX 1000
+
+/ Codigos de victoria
+
+Gana1, DEC -1
+Gana2, DEC -2
+
+/ ===== VARIABLES =====
+
+Pala1, DEC 0
+Pala2, DEC 0
+Puntos1, DEC 0
+Puntos2, DEC 0
+PelotaX, DEC 0
+PelotaY, DEC 0
+DX, DEC 0
+DY, DEC 0
+NuevaX, DEC 0
+NuevaY, DEC 0
+FilaPala, DEC 0
+PixelPelota, HEX 0
+Pixel, HEX 0
+FilaTrabajo, DEC 0
+Columna, DEC 0
+ColorPala, HEX 0
+ColorGuardado, HEX 0
+TeclaSube, DEC 0
+TeclaBaja, DEC 0
+Sube, DEC 0
+Delta, DEC 0
+NuevaFila, DEC 0
+Restantes, DEC 0
+Aux, DEC 0
+TickActual, HEX 0
+TickAnterior, HEX 0

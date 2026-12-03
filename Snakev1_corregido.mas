@@ -1,0 +1,504 @@
+ORG 000
+
+/ ============================================================
+/ SNAKE - MARIE.js (version por turnos)
+/ ============================================================
+/ OBJETIVO: recoger alimentos sin chocar con paredes o cuerpo.
+/ Cada alimento aumenta el puntaje y la longitud en una unidad.
+/ El programa solicita una direccion por turno mediante INPUT.
+/
+/ CONTROLES (modo decimal):
+/ 1 = Arriba
+/ 2 = Abajo
+/ 3 = Izquierda
+/ 4 = Derecha
+/ Se rechazan los valores fuera de 1-4 y los giros de 180 grados
+/ si la longitud es mayor que uno. Ninguno consume un movimiento.
+/
+/ SALIDAS (modo decimal):
+/  0 o mayor = puntaje (al inicio, al comer y al finalizar).
+/ -1 = Entrada invalida (incluye giro de 180 grados prohibido).
+/ -2 = GAME OVER (choque contra pared o cuerpo).
+/ -3 = VICTORIA (tablero completo).
+/ Al finalizar se muestra el codigo de estado, luego el puntaje
+/ final y se ejecuta HALT. Al rechazar una entrada se pide otra.
+/
+/ DISPLAY: 16 x 16, direcciones HEX F00 a FFF inclusive.
+/ Coordenadas X e Y desde 0 hasta 15; X crece a la derecha,
+/ Y crece hacia abajo. Direccion de pixel = F00 + 16*Y + X.
+/ Negro (0000) = fondo libre; Verde (03E0) = serpiente;
+/ Rojo (7C00) = alimento. Cabeza y cuerpo usan el mismo color.
+/
+/ ESTADO INICIAL: longitud 3, puntaje 0, direccion derecha (4).
+/ Cola (5,7) = F75; cuerpo (6,7) = F76; cabeza (7,7) = F77.
+/ Primer alimento (8,7) = F78.
+/
+/ MEMORIA: programa, constantes y variables a partir de 000.
+/ Cola circular: 300-3FF (256 palabras, una por segmento).
+/ Cada palabra de la cola contiene la direccion de un pixel.
+/ PtrCola apunta al segmento mas antiguo; PtrCabeza al ultimo.
+/ Cabeza guarda la direccion de pantalla del ultimo segmento.
+/ Longitud indica cuantos elementos de la cola son validos.
+/ Direccion guarda el ultimo movimiento aceptado; Comida guarda
+/ la direccion de pantalla del alimento; Estado = 0 en juego,
+/ -2 al perder y -3 al ganar. La entrada invalida no cambia Estado.
+/ Toda la logica se ejecuta en MARIE; no requiere codigo externo.
+/ ============================================================
+
+/ ---------- 1. Inicializacion ----------
+
+/ Reiniciar puntaje y estado; establecer longitud y direccion.
+Load Cero
+Store Puntaje
+Store Estado
+Load Tres
+Store Longitud
+Load Cuatro
+Store Direccion
+
+/ Guardar las coordenadas y la direccion de la cabeza inicial.
+Load Siete
+Store CabezaX
+Store CabezaY
+Load PosCabeza
+Store Cabeza
+
+/ Inicializar los dos punteros en la primera palabra de la cola.
+Load BaseCola
+Store PtrCola
+Store PtrCabeza
+
+/ Pixel se usa como puntero para recorrer las celdas del display.
+Load BasePantalla
+Store Pixel
+
+/ Limpiar todas las celdas antes de dibujar la serpiente.
+/ StoreI Pixel escribe negro en la direccion contenida en Pixel.
+/ FinPantalla = 1000 es el limite exclusivo; nunca se escribe alli.
+Limpiar, Load Negro
+StoreI Pixel
+Load Pixel
+Add Uno
+Store Pixel
+Subt FinPantalla
+Skipcond 400
+Jump Limpiar
+
+/ Dibujar los tres segmentos iniciales desde la cola a la cabeza.
+Load PosCola
+Store Pixel
+
+/ Registrar la direccion del segmento en la cola circular y pintar.
+Inicial, Load Pixel
+StoreI PtrCabeza
+Load Verde
+StoreI Pixel
+
+/ Si el pixel actual es la cabeza, ya dibujamos los tres segmentos.
+Load Pixel
+Subt Cabeza
+Skipcond 400
+Jump OtroInicial
+Jump InicioComida
+
+/ Avanzar ambos punteros al siguiente segmento de la fila.
+OtroInicial, Load PtrCabeza
+Add Uno
+Store PtrCabeza
+Load Pixel
+Add Uno
+Store Pixel
+Jump Inicial
+
+/ Dibujar el primer alimento y mostrar el puntaje inicial (0).
+InicioComida, Load PosComida
+Store Comida
+Load Rojo
+StoreI Comida
+Load Puntaje
+Output
+
+/ ---------- 2. Leer y validar la entrada ----------
+
+/ INPUT detiene la ejecucion hasta que el jugador ingrese un valor.
+/ Skipcond 800 salta si AC > 0; rechazar cero y valores negativos.
+Turno, Input
+Store Entrada
+Load Entrada
+Skipcond 800
+Jump Invalida
+
+/ Rechazar valores mayores que 4. El rango valido es 1 a 4.
+Load Entrada
+Subt Cuatro
+Skipcond 800
+Jump Giro
+Jump Invalida
+
+/ Avisar del error sin alterar cabeza, cola, direccion ni puntaje.
+/ Regresar a INPUT sin mover la serpiente ni consumir un turno.
+Invalida, Load ErrorEntrada
+Output
+Jump Turno
+
+/ ---------- 3. Evitar giros de 180 grados ----------
+
+/ Si la longitud es uno, se permite cualquier direccion valida.
+Giro, Load Longitud
+Subt Uno
+Skipcond 800
+Jump Preparar
+
+/ Con los controles de la rubrica, las parejas opuestas son:
+/ Arriba (1) + Abajo (2) = 3; Izquierda (3) + Derecha (4) = 7.
+/ Ninguna otra pareja de direcciones validas suma 3 o 7.
+/ Si la suma es 3 o 7, rechazar el giro sin avanzar.
+Load Entrada
+Add Direccion
+Subt Tres
+Skipcond 400
+Jump GiroHorizontal
+Jump Invalida
+
+/ El acumulador contiene Entrada + Direccion - 3.
+/ Restar 4 permite comprobar si la suma original era 7.
+GiroHorizontal, Subt Cuatro
+Skipcond 400
+Jump Preparar
+Jump Invalida
+
+/ ---------- 4. Preparar el movimiento ----------
+
+/ Copiar el estado actual a variables temporales. No se modifica
+/ la cabeza real hasta confirmar que el movimiento sea seguro.
+Preparar, Load CabezaX
+Store NuevaX
+Load CabezaY
+Store NuevaY
+Load Cabeza
+Store NuevaPos
+
+/ Seleccionar la direccion solicitada con la numeracion oficial.
+Load Entrada
+Subt Uno
+Skipcond 400
+Jump EsAbajo
+Jump Arriba
+
+EsAbajo, Load Entrada
+Subt Dos
+Skipcond 400
+Jump EsIzquierda
+Jump Abajo
+
+EsIzquierda, Load Entrada
+Subt Tres
+Skipcond 400
+Jump Derecha
+Jump Izquierda
+
+/ ---------- 5. Calcular la nueva posicion ----------
+
+/ Arriba: Y - 1 y direccion de memoria - 16 (fila anterior).
+/ Si Y resulta negativa, la serpiente choca con el borde superior.
+Arriba, Load NuevaY
+Subt Uno
+Skipcond 000
+Jump ArribaOK
+Jump Pared
+
+ArribaOK, Store NuevaY
+Load NuevaPos
+Subt Dieciseis
+Store NuevaPos
+Jump Colision
+
+/ Derecha: X + 1 y direccion de memoria + 1.
+/ Si X llega a 16, hay choque con el borde derecho.
+Derecha, Load NuevaX
+Add Uno
+Store NuevaX
+Subt Dieciseis
+Skipcond 400
+Jump DerechaOK
+Jump Pared
+
+DerechaOK, Load NuevaPos
+Add Uno
+Store NuevaPos
+Jump Colision
+
+/ Abajo: Y + 1 y direccion de memoria + 16 (fila siguiente).
+/ Si Y llega a 16, hay choque con el borde inferior.
+Abajo, Load NuevaY
+Add Uno
+Store NuevaY
+Subt Dieciseis
+Skipcond 400
+Jump AbajoOK
+Jump Pared
+
+AbajoOK, Load NuevaPos
+Add Dieciseis
+Store NuevaPos
+Jump Colision
+
+/ Izquierda: X - 1 y direccion de memoria - 1.
+/ Si X resulta negativa, hay choque con el borde izquierdo.
+Izquierda, Load NuevaX
+Subt Uno
+Skipcond 000
+Jump IzquierdaOK
+Jump Pared
+
+IzquierdaOK, Store NuevaX
+Load NuevaPos
+Subt Uno
+Store NuevaPos
+
+/ Las cuatro direcciones llegan a Colision solo si el destino
+/ esta dentro del tablero. No existe efecto de atravesar paredes.
+
+/ ---------- 6. Detectar alimento ----------
+
+/ Come es una bandera: 0 = movimiento normal, 1 = recoge alimento.
+/ Comparar la nueva direccion de la cabeza con la del alimento.
+Colision, Load Cero
+Store Come
+Load NuevaPos
+Subt Comida
+Skipcond 400
+Jump Ocupada
+Load Uno
+Store Come
+
+/ ---------- 7. Detectar colision con el cuerpo ----------
+
+/ LoadI NuevaPos lee el color del pixel de destino.
+/ Si no es verde, la celda esta libre o contiene el alimento.
+Ocupada, LoadI NuevaPos
+Subt Verde
+Skipcond 400
+Jump Mover
+
+/ Si hay un segmento verde, normalmente es una colision.
+/ Excepcion: si no come, puede ocupar la celda de la cola porque
+/ esa celda se libera en este mismo movimiento.
+/ Si come, la cola no se mueve y no se permite esta excepcion.
+Load Come
+Skipcond 400
+Jump Cuerpo
+
+/ Leer la direccion de la cola mediante LoadI PtrCola.
+/ Si coincide con NuevaPos, se permite el movimiento.
+/ Si no coincide, la cabeza choca con otra parte de su cuerpo.
+LoadI PtrCola
+Subt NuevaPos
+Skipcond 400
+Jump Cuerpo
+
+/ ---------- 8. Eliminar la cola si no hay crecimiento ----------
+
+/ Si Come = 1, saltar directamente a Agregar para conservar cola.
+Mover, Load Come
+Skipcond 400
+Jump Agregar
+
+/ Borrar el pixel de la cola anterior, pintandolo de negro.
+LoadI PtrCola
+Store Pixel
+Load Negro
+StoreI Pixel
+
+/ Avanzar el puntero circular de la cola al siguiente segmento.
+/ AuxPtr transmite el parametro a la subrutina AvanzarPtr.
+Load PtrCola
+Store AuxPtr
+JnS AvanzarPtr
+Store PtrCola
+
+/ ---------- 9. Agregar la nueva cabeza ----------
+
+/ Reservar la siguiente palabra de la cola circular.
+Agregar, Load PtrCabeza
+Store AuxPtr
+JnS AvanzarPtr
+Store PtrCabeza
+
+/ Registrar la direccion del nuevo segmento y pintarlo de verde.
+/ Si se comio, el verde reemplaza el pixel rojo del alimento.
+Load NuevaPos
+StoreI PtrCabeza
+Store Cabeza
+Load Verde
+StoreI Cabeza
+
+/ Confirmar el movimiento: actualizar coordenadas y direccion.
+Load NuevaX
+Store CabezaX
+Load NuevaY
+Store CabezaY
+Load Entrada
+Store Direccion
+
+/ Si no comio, la longitud se mantiene y comienza otro turno.
+Load Come
+Skipcond 400
+Jump Crecer
+Jump Turno
+
+/ ---------- 10. Crecimiento y puntaje ----------
+
+/ La cola no se borro, por eso la longitud aumenta una unidad.
+/ Incrementar tambien el puntaje y mostrarlo mediante OUTPUT.
+Crecer, Load Longitud
+Add Uno
+Store Longitud
+Load Puntaje
+Add Uno
+Store Puntaje
+Output
+
+/ Si la longitud llega a 256, todo el tablero esta ocupado.
+/ Terminar con victoria antes de intentar buscar otro alimento.
+Load Longitud
+Subt Capacidad
+Skipcond 400
+Jump BuscarComida
+Jump Completo
+
+/ ---------- 11. Generar un nuevo alimento ----------
+
+/ Secuencia determinista: sumar 17 a la posicion anterior.
+/ No es aleatoria; la rubrica permite posiciones predefinidas.
+/ 17 y 256 no tienen divisores comunes salvo 1, por lo que la
+/ secuencia puede visitar las 256 casillas antes de repetirse.
+BuscarComida, Load Comida
+Add PasoComida
+Store Comida
+
+/ Si la direccion alcanza o supera 1000, volver al rango F00-FFF.
+/ Restar 256 equivale a aplicar modulo 256 al indice del pixel.
+Subt FinPantalla
+Skipcond 000
+Jump AjustarComida
+Jump Libre
+
+AjustarComida, Load Comida
+Subt Capacidad
+Store Comida
+
+/ Comprobar el color del destino. Solo negro (0) es valido.
+/ Si esta ocupado, probar la siguiente posicion de la secuencia.
+/ Siempre existe al menos un pixel libre, pues la victoria se
+/ comprueba antes de entrar en esta busqueda.
+Libre, LoadI Comida
+Skipcond 400
+Jump BuscarComida
+Load Rojo
+StoreI Comida
+Jump Turno
+
+/ ---------- 12. Fin de la partida ----------
+
+/ Ambos tipos de choque comparten el codigo GAME OVER (-2).
+Pared, Jump GameOver
+Cuerpo, Jump GameOver
+
+GameOver, Load Derrota
+Jump Terminar
+
+/ El tablero lleno produce el codigo de VICTORIA (-3).
+Completo, Load Victoria
+
+/ Guardar estado final, mostrar aviso, mostrar puntaje y detener.
+Terminar, Store Estado
+Output
+Load Puntaje
+Output
+Halt
+
+/ ---------- 13. Subrutina del puntero circular ----------
+
+/ JnS guarda la direccion de retorno en AvanzarPtr y salta a la
+/ instruccion siguiente. AuxPtr recibe el puntero a incrementar.
+/ Se carga desde memoria para no depender del valor de AC al JnS.
+/ La subrutina devuelve en AC la siguiente direccion de la cola.
+AvanzarPtr, HEX 0000
+Load AuxPtr
+Add Uno
+Store AuxPtr
+Subt FinCola
+Skipcond 400
+Jump RetPtr
+
+/ Si se llega al limite exclusivo 400, regresar al inicio 300.
+Load BaseCola
+Store AuxPtr
+
+/ JumpI lee la direccion de retorno guardada por JnS.
+RetPtr, Load AuxPtr
+JumpI AvanzarPtr
+
+/ ---------- 14. Constantes ----------
+
+/ Valores numericos usados en validaciones, sumas y comparaciones.
+Cero, DEC 0
+Uno, DEC 1
+Dos, DEC 2
+Tres, DEC 3
+Cuatro, DEC 4
+Siete, DEC 7
+Dieciseis, DEC 16
+PasoComida, DEC 17
+Capacidad, DEC 256
+
+/ Colores del display RGB555.
+Negro, HEX 0000
+Verde, HEX 03E0
+Rojo, HEX 7C00
+
+/ Limites de las regiones de memoria (fin exclusivo).
+BasePantalla, HEX 0F00
+FinPantalla, HEX 1000
+BaseCola, HEX 0300
+FinCola, HEX 0400
+
+/ Direcciones de pantalla de la configuracion inicial.
+PosCola, HEX 0F75
+PosCabeza, HEX 0F77
+PosComida, HEX 0F78
+
+/ Tres avisos especiales; los puntajes siempre son no negativos.
+ErrorEntrada, DEC -1
+Derrota, DEC -2
+Victoria, DEC -3
+
+/ ---------- 15. Variables ----------
+
+/ Punteros a la cola circular: guardan direcciones de 300 a 3FF.
+PtrCola, HEX 0000
+PtrCabeza, HEX 0000
+
+/ Posicion de la cabeza: direccion de pantalla y coordenadas X/Y.
+Cabeza, HEX 0000
+CabezaX, DEC 0
+CabezaY, DEC 0
+
+/ Posicion del alimento, longitud, direccion y estado del juego.
+Comida, HEX 0000
+Longitud, DEC 0
+Direccion, DEC 0
+Puntaje, DEC 0
+Estado, DEC 0
+
+/ Entrada actual y destino temporal antes de validar la colision.
+Entrada, DEC 0
+NuevaX, DEC 0
+NuevaY, DEC 0
+NuevaPos, HEX 0000
+
+/ Bandera de crecimiento y variables auxiliares para punteros.
+Come, DEC 0
+Pixel, HEX 0000
+AuxPtr, HEX 0000
